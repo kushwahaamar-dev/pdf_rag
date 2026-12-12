@@ -63,5 +63,15 @@ Modify the `CONFIG` dictionary in `pdf_qa_system.py` to adjust:
 ## Contributing
 Pull requests are welcome! Please open an issue first to discuss proposed changes.
 
+## Running the checks
+
+```bash
+pip install -r requirements-dev.txt
+PYTHONPATH=. python -m pytest tests
+python verify/invariants.py
+```
+
+`verify/invariants.py` uses the Z3 solver to check the core logic.
+
 ## License
 MIT License
