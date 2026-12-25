@@ -34,7 +34,6 @@ def _measure(fn, runs: int = 15, warmup: int = 2):
     return med, iqr, times_ms[0], times_ms[-1]
 
 
-# --- 1. Page join + chunking (400 pages, ~1.2 MB) ---
 PAGES = [f"Page {i % 80}: " + ("The quick brown fox jumps over the lazy dog. " * 60) for i in range(400)]
 
 
@@ -65,7 +64,6 @@ def optimized_join_chunk_and_dedup():
     return rag.deduplicate_chunks(rag.split_text("\n".join(PAGES), 1000, 100))
 
 
-# --- 2. Context & log assembly (200 retrieved chunks) ---
 DOCS = [(FakeDoc(f"Chunk content {i}: " + ("detail " * 120)), 0.99 - i * 0.001) for i in range(200)]
 
 
@@ -90,7 +88,6 @@ def optimized_assemble():
     )
 
 
-# --- 3. Top-k selection (N=50,000 scored chunks, k=3) ---
 SCORED = [(i, ((i * 2654435761) & 0xFFFFFFFF) / 0xFFFFFFFF) for i in range(50_000)]
 
 
@@ -102,7 +99,6 @@ def optimized_top_k():
     return rag.select_top_k(SCORED, 3)
 
 
-# --- 4. Repeated queries on same PDF (5 queries, simulated local extraction+indexing) ---
 class DummyLLM:
     def invoke(self, prompt):
         return "revenue, sales, profit"
