@@ -253,6 +253,58 @@ def test_process_pdf_query_caches_until_file_changes(monkeypatch):
         os.unlink(path)
 
 
+def test_tables_are_counted_only_for_questions_about_them(monkeypatch):
+    table_scans = []
+    monkeypatch.setattr(rag, "extract_pdf_content", lambda path, include_elements=True: (["chunk A"], ["Page 1, Image 1"], None))
+    monkeypatch.setattr(rag, "count_pdf_tables", lambda path: table_scans.append(path) or ["Page 1, Table 1", "Page 2, Table 1"])
+    monkeypatch.setattr(rag, "create_vector_store", lambda texts: DummyVectorStore([(DummyDoc(t), 1.0) for t in texts]))
+    rag._PDF_CACHE.clear()
+
+    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tf:
+        tf.write(b"%PDF-1.4")
+        path = tf.name
+
+    try:
+        llm = DummyLLM(reply="ok")
+        _, _, n_images, n_tables, _ = rag.process_pdf_query(path, "Who wrote this?", llm=llm)
+        assert (n_images, n_tables) == (1, None)
+        assert table_scans == []
+        assert "Images found: 1" in llm.prompts[1]
+        assert "Tables found" not in llm.prompts[1]
+
+        _, _, _, n_tables, _ = rag.process_pdf_query(path, "How many Tables are there?", llm=llm)
+        assert n_tables == 2
+        assert "Tables found: 2" in llm.prompts[3]
+
+        # the count is kept, so later questions still see it without another scan
+        _, _, _, n_tables, _ = rag.process_pdf_query(path, "Who wrote this?", llm=llm)
+        assert n_tables == 2
+        assert len(table_scans) == 1
+    finally:
+        rag._PDF_CACHE.clear()
+        os.unlink(path)
+
+
+@pytest.mark.parametrize("query,expected", [
+    ("What does the table on page 3 say?", True),
+    ("Describe the IMAGES", True),
+    ("Summarize figure 2", True),
+    ("What is the main argument?", False),
+    ("Is the author tabletop gaming?", False),
+])
+def test_asks_about_elements(query, expected):
+    assert rag.asks_about_elements(query) is expected
+
+
+def test_gradio_status_says_when_tables_were_not_counted(monkeypatch):
+    monkeypatch.setattr(rag, "process_pdf_query", lambda path, query: ("a", 3, 1, None, "log"))
+    _, status = rag.gradio_interface("file.pdf", "q")
+    assert "Tables extracted: not counted" in status
+    monkeypatch.setattr(rag, "process_pdf_query", lambda path, query: ("a", 3, 1, 0, "log"))
+    _, status = rag.gradio_interface("file.pdf", "q")
+    assert "Tables extracted: 0\n" in status
+
+
 def test_gradio_interface_missing_inputs():
     assert rag.gradio_interface(None, "q") == ("Please upload a PDF and enter a question.", "")
     assert rag.gradio_interface("file.pdf", "") == ("Please upload a PDF and enter a question.", "")
