@@ -137,7 +137,6 @@ def create_vector_store(texts: list[str]):
 
 
 def expand_user_query(query: str, llm=None) -> str:
-    """Generate related terms to expand the original query."""
     model = llm or _LLM or initialize_llm()
     prompt = f"Given the query, generate 3-5 related terms or phrases.\nSeparate terms with commas.\n\nQuery: {query}\n\nRelated terms:"
     resp = model.invoke(prompt)
@@ -145,16 +144,13 @@ def expand_user_query(query: str, llm=None) -> str:
     return f"{query} {' '.join(terms)}" if (terms := [t.strip() for t in str(raw).split(',') if t.strip()]) else query
 
 
-def run_rag_pipeline(query: str, qa_chain, vectorstore, images, tables, llm=None, k: int = CONFIG['TOP_K']):
+def run_rag_pipeline(query: str, vectorstore, images, tables, llm=None, k: int = CONFIG['TOP_K']):
     """Execute the RAG pipeline using the expanded query and assembled context."""
     if k < 0:
         raise ValueError(f"k must be non-negative, got {k}")
     expanded_query = expand_user_query(query, llm=llm)
     relevant_docs = vectorstore.similarity_search_with_score(expanded_query, k=k) if (vectorstore is not None and k > 0) else []
     context, log = assemble_context_and_log(query, expanded_query, relevant_docs, len(images), None if tables is None else len(tables))
-    if qa_chain is not None:
-        resp = qa_chain.invoke({"query": query, "context": context})
-        return (resp['result'] if isinstance(resp, dict) else getattr(resp, "content", str(resp))), log
     resp = (llm or _LLM or initialize_llm()).invoke(QA_PROMPT_TEMPLATE.format(context=context, question=query))
     return getattr(resp, "content", str(resp)), log
 
@@ -170,12 +166,11 @@ def process_pdf_query(pdf_file: str, query: str, llm=None):
     if tables is None and asks_about_elements(query):
         tables = count_pdf_tables(pdf_file)
         _PDF_CACHE[key] = (texts, images, tables, vectorstore)
-    result, log = run_rag_pipeline(query, None, vectorstore, images, tables, llm=llm)
+    result, log = run_rag_pipeline(query, vectorstore, images, tables, llm=llm)
     return result, len(texts), len(images), None if tables is None else len(tables), log
 
 
 def gradio_interface(pdf_file, query):
-    """Gradio interface for PDF question answering."""
     if not pdf_file or not query:
         return "Please upload a PDF and enter a question.", ""
     result, n_chunks, n_images, n_tables, chunks_log = process_pdf_query(getattr(pdf_file, "name", pdf_file), query)
@@ -184,7 +179,6 @@ def gradio_interface(pdf_file, query):
 
 
 def main():
-    """Launch the Gradio interface for PDF question answering."""
     import gradio as gr
     gr.Interface(
         fn=gradio_interface,

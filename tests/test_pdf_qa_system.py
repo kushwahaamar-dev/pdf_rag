@@ -1,6 +1,5 @@
 """Unit and Hypothesis property-based tests for pdf_qa_system.
 
-Note: git history has 1 initial commit (303ad66) and 0 prior bug-fix commits.
 Tests cover chunking bounds/overlap/coverage, deduplication, top-k bounds,
 prompt/context assembly, RAG pipeline context propagation, caching, and edge cases.
 """
@@ -41,7 +40,6 @@ class DummyVectorStore:
         return rag.select_top_k(self.docs, k)
 
 
-# --- 1. Property tests: split_text ---
 
 @settings(max_examples=200)
 @given(
@@ -104,7 +102,6 @@ def test_split_text_empty_input():
     assert rag.split_text("", chunk_size=10, chunk_overlap=2) == []
 
 
-# --- 2. Property tests: deduplicate_chunks ---
 
 @given(chunks=st.lists(st.text(max_size=30), max_size=100))
 def test_deduplicate_chunks_properties(chunks):
@@ -112,17 +109,14 @@ def test_deduplicate_chunks_properties(chunks):
     assert len(dedup) <= len(chunks)
     assert len(dedup) == len(set(dedup))
     assert all(c != "" for c in dedup)
-    # First-occurrence order preserved
     expected = []
     for c in chunks:
         if c and c not in expected:
             expected.append(c)
     assert dedup == expected
-    # Idempotence
     assert rag.deduplicate_chunks(dedup) == dedup
 
 
-# --- 3. Property tests: select_top_k ---
 
 @given(
     items=st.lists(
@@ -146,7 +140,6 @@ def test_select_top_k_rejects_negative_k(k):
         rag.select_top_k([("a", 1.0)], k)
 
 
-# --- 4. Property tests: context, log, and query expansion ---
 
 @given(
     query=st.text(min_size=1, max_size=80),
@@ -188,12 +181,11 @@ def test_expand_user_query_clean_formatting(query, raw_terms):
             assert term in expanded
 
 
-# --- 5. End-to-end pipeline, bug regressions, caching, and edge cases ---
 
 def test_run_rag_pipeline_passes_assembled_context_to_llm():
     llm = DummyLLM(reply="term1, term2")
     vs = DummyVectorStore([(DummyDoc("Revenue grew 42% in Q4."), 0.95)])
-    result, log = rag.run_rag_pipeline("What was Q4 growth?", None, vs, ["img1"], ["tbl1"], llm=llm, k=3)
+    result, log = rag.run_rag_pipeline("What was Q4 growth?", vs, ["img1"], ["tbl1"], llm=llm, k=3)
     assert result == "term1, term2"
     # Second LLM call is the QA prompt; it MUST include the retrieved context and media counts
     assert len(llm.prompts) == 2
@@ -208,11 +200,11 @@ def test_run_rag_pipeline_passes_assembled_context_to_llm():
 def test_empty_pdf_and_vectorstore_edge_cases():
     assert rag.create_vector_store([]) is None
     llm = DummyLLM(reply="fallback answer")
-    result, log = rag.run_rag_pipeline("Anything?", None, None, [], [], llm=llm, k=3)
+    result, log = rag.run_rag_pipeline("Anything?", None, [], [], llm=llm, k=3)
     assert result == "fallback answer"
     assert "Images found: 0" in llm.prompts[1]
     with pytest.raises(ValueError):
-        rag.run_rag_pipeline("Anything?", None, None, [], [], llm=llm, k=-1)
+        rag.run_rag_pipeline("Anything?", None, [], [], llm=llm, k=-1)
 
 
 def test_process_pdf_query_caches_until_file_changes(monkeypatch):
