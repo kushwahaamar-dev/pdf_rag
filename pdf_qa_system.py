@@ -21,6 +21,7 @@ _ELEMENT_QUESTION = re.compile(r"\b(tables?|tabular|images?|pictures?|figures?|p
 
 _LLM = None
 _PDF_CACHE = {}
+_PDF_CACHE_MAX = 8
 
 
 def initialize_llm():
@@ -161,6 +162,8 @@ def process_pdf_query(pdf_file: str, query: str, llm=None):
     key = (os.path.abspath(pdf_file), st.st_mtime_ns, st.st_size)
     if key not in _PDF_CACHE:
         texts, images, tables = extract_pdf_content(pdf_file)
+        while len(_PDF_CACHE) >= _PDF_CACHE_MAX:
+            del _PDF_CACHE[next(iter(_PDF_CACHE))]
         _PDF_CACHE[key] = (texts, images, tables, create_vector_store(texts))
     texts, images, tables, vectorstore = _PDF_CACHE[key]
     if tables is None and asks_about_elements(query):

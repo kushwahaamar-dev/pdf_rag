@@ -245,6 +245,25 @@ def test_process_pdf_query_caches_until_file_changes(monkeypatch):
         os.unlink(path)
 
 
+def test_pdf_cache_is_bounded(monkeypatch):
+    monkeypatch.setattr(rag, "extract_pdf_content", lambda path, include_elements=True: (["chunk A"], [], []))
+    monkeypatch.setattr(rag, "create_vector_store", lambda texts: DummyVectorStore([(DummyDoc(t), 1.0) for t in texts]))
+    rag._PDF_CACHE.clear()
+    paths = []
+    try:
+        llm = DummyLLM(reply="ok")
+        for _ in range(rag._PDF_CACHE_MAX + 3):
+            with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tf:
+                tf.write(b"%PDF-1.4")
+                paths.append(tf.name)
+            rag.process_pdf_query(paths[-1], "q", llm=llm)
+        assert len(rag._PDF_CACHE) == rag._PDF_CACHE_MAX
+    finally:
+        rag._PDF_CACHE.clear()
+        for p in paths:
+            os.unlink(p)
+
+
 def test_tables_are_counted_only_for_questions_about_them(monkeypatch):
     table_scans = []
     monkeypatch.setattr(rag, "extract_pdf_content", lambda path, include_elements=True: (["chunk A"], ["Page 1, Image 1"], None))
